@@ -100,6 +100,18 @@ jobs:
           fi
 
   # ---------------------------------------------------------------------------
+  # VERIFY: on an infra push to main, run the full shared quality suite
+  # (backend + terraform + helm) from verify.yml - the SAME reusable workflow
+  # ci.yml runs on PRs and deploy.yml runs before deploying. Independent job: it
+  # does not gate the read-only plan below, but a failure marks the commit red so
+  # main is held to the full suite. Scoped to push so manual plan/apply
+  # dispatches are unaffected.
+  # ---------------------------------------------------------------------------
+  verify:
+    if: github.event_name == 'push'
+    uses: ./.github/workflows/verify.yml
+
+  # ---------------------------------------------------------------------------
   # PLAN: runs on every infra push AND on a manual dispatch with action=plan.
   # Read-only — inits the stack backend (same backend-config as deploy.yml) and
   # produces a plan. It NEVER applies.

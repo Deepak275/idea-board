@@ -245,48 +245,11 @@ jobs:
   # deploys. The deploy job `needs:` this.
   # ---------------------------------------------------------------------------
   verify:
-    name: Verify (lint + tests + tf + helm) — gate before build
-    # Runs on every trigger now: `build` needs it, so a lint/test/tf/helm failure
-    # stops the image from being built or pushed (not just the deploy).
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - uses: hashicorp/setup-terraform@v3
-        with:
-          terraform_version: ${{ env.TF_VERSION }}
-          terraform_wrapper: false
-      - uses: azure/setup-helm@v4
-        with:
-          version: v4.3.0
-      - name: Backend lint + tests
-        run: |
-          pip install -r app/backend/requirements-dev.txt ruff
-          python -m ruff check app/backend ai
-          ( cd app/backend && python -m pytest -q )
-      - name: Terraform fmt + validate + unit tests + contract
-        run: |
-          set -e
-          terraform fmt -check -recursive infra
-          for d in infra/stacks/aws infra/stacks/gcp infra/platform; do
-            terraform -chdir="$d" init -backend=false -input=false >/dev/null
-            terraform -chdir="$d" validate
-          done
-          for d in infra/modules/aws/cluster infra/modules/aws/database infra/modules/gcp/cluster infra/modules/gcp/database; do
-            terraform -chdir="$d" init -backend=false -input=false >/dev/null
-            terraform -chdir="$d" test
-          done
-          bash infra/tests/contract_parity.sh
-      - name: Helm lint + unittest
-        run: |
-          set -e
-          for c in aws gcp; do
-            helm lint charts/idea-board -f charts/idea-board/values.yaml -f charts/idea-board/values-$c.yaml
-          done
-          helm plugin install https://github.com/helm-unittest/helm-unittest --verify=false
-          helm unittest charts/idea-board
+    name: Verify (lint + tests + tf + helm) - gate before build
+    # Shared reusable workflow (also called by ci.yml on PRs): ONE definition, no
+    # drift. `build` needs this, so a lint/test/tf/helm failure stops the image
+    # from being built or pushed (not just the deploy).
+    uses: ./.github/workflows/verify.yml
 
   # ---------------------------------------------------------------------------
   # Turn the inputs into a matrix: ["aws"] | ["gcp"] | ["aws","gcp"].
