@@ -245,7 +245,6 @@ jobs:
   # deploys. The deploy job `needs:` this.
   # ---------------------------------------------------------------------------
   verify:
-    name: Verify (lint + tests + tf + helm) - gate before build
     # Shared reusable workflow (also called by ci.yml on PRs): ONE definition, no
     # drift. `build` needs this, so a lint/test/tf/helm failure stops the image
     # from being built or pushed (not just the deploy).
