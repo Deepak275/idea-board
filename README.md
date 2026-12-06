@@ -496,8 +496,7 @@ freshly (re)built cluster). However it's triggered, the run executes three jobs 
    are reported to the Security tab). *Scan before publish.*
 3. **`deploy`** - read the stack's Terraform outputs **read-only** (no `apply`, no state
    lock) → `scripts/get-kubeconfig.sh <cloud>` → `helm upgrade --install idea-board
-   charts/idea-board -f values.yaml -f values-<cloud>.yaml` → **gate**: keep the release
-   iff the rollout succeeded **and** the public URL returns 200 on `/` and `/api/ideas`
+https://gus.lightning.force.com/lightning/r/Case/500EE00001zP9ndYAC/view   iff the rollout succeeded **and** the public URL returns 200 on `/` and `/api/ideas`
    (the AI health-check runs **advisory**); otherwise `helm rollback` and post a summary.
 
 **Where's my URL?** Open the finished **Build & Deploy** run → **Summary** - the deploy job

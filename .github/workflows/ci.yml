@@ -33,124 +33,14 @@ env:
 
 jobs:
   # ---------------------------------------------------------------------------
-  # Backend: lint + tests. The suite runs against a throwaway SQLite DB (see
-  # app/backend/tests), so no database service is required.
+  # Lint + tests + terraform + helm live in the reusable verify.yml so the suite
+  # is DEFINED ONCE and shared with deploy.yml's pre-deploy gate. It runs on PRs
+  # here; on push to main the SAME reusable workflow runs inside deploy.yml, so
+  # the suite is not executed twice on the same commit.
   # ---------------------------------------------------------------------------
-  backend:
-    name: Backend lint & tests
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: ${{ env.PYTHON_VERSION }}
-          cache: pip
-
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r app/backend/requirements-dev.txt
-          pip install ruff
-
-      - name: Ruff lint (backend + AI tooling)
-        run: python -m ruff check app/backend ai
-
-      - name: Pytest
-        working-directory: app/backend
-        run: python -m pytest -q
-
-  # ---------------------------------------------------------------------------
-  # Terraform: formatting + static validation of every root module. Uses
-  # -backend=false so no remote state / cloud creds are needed. Empty module
-  # directories (a cloud stack still being built) are skipped, not failed.
-  # ---------------------------------------------------------------------------
-  terraform:
-    name: Terraform fmt & validate
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Set up Terraform
-        uses: hashicorp/setup-terraform@v3
-        with:
-          terraform_version: ${{ env.TF_VERSION }}
-          terraform_wrapper: false
-
-      - name: terraform fmt -check
-        run: terraform fmt -check -recursive infra
-
-      - name: terraform validate (each root module)
-        run: |
-          set -e
-          status=0
-          for dir in infra/stacks/aws infra/stacks/gcp infra/platform; do
-            if [ ! -d "$dir" ] || ! ls "$dir"/*.tf >/dev/null 2>&1; then
-              echo "::notice::skipping $dir (no terraform files yet)"
-              continue
-            fi
-            echo "== validate $dir =="
-            terraform -chdir="$dir" init -backend=false -input=false >/dev/null
-            terraform -chdir="$dir" validate || status=1
-          done
-          exit $status
-
-      - name: terraform test (module unit tests, mock providers — no cloud)
-        run: |
-          set -e
-          for d in infra/modules/aws/cluster infra/modules/aws/database \
-                   infra/modules/gcp/cluster infra/modules/gcp/database; do
-            [ -d "$d/tests" ] || continue
-            echo "== terraform test $d =="
-            terraform -chdir="$d" init -backend=false -input=false >/dev/null
-            terraform -chdir="$d" test
-          done
-
-      - name: cloud-agnostic contract test
-        run: bash infra/tests/contract_parity.sh
-
-  # ---------------------------------------------------------------------------
-  # Helm: lint the chart against both cloud overlays. Skips gracefully until the
-  # chart lands (parallel build), then enforces for real.
-  # ---------------------------------------------------------------------------
-  helm:
-    name: Helm lint
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Set up Helm
-        uses: azure/setup-helm@v4
-        with:
-          version: v4.3.0 # pinned to match local; Helm 4 needs --verify=false for plugins
-
-      - name: helm lint (aws + gcp overlays)
-        run: |
-          if [ ! -f charts/idea-board/Chart.yaml ]; then
-            echo "::notice::charts/idea-board/Chart.yaml not present yet; skipping helm lint"
-            exit 0
-          fi
-          for cloud in aws gcp; do
-            overlay="charts/idea-board/values-${cloud}.yaml"
-            if [ -f "$overlay" ]; then
-              echo "== helm lint ($cloud) =="
-              helm lint charts/idea-board -f charts/idea-board/values.yaml -f "$overlay"
-            else
-              echo "::notice::$overlay not present; linting base values only for $cloud"
-              helm lint charts/idea-board -f charts/idea-board/values.yaml
-            fi
-          done
-
-      - name: helm-unittest (chart template unit tests)
-        run: |
-          if [ ! -d charts/idea-board/tests ]; then
-            echo "::notice::no chart unit tests yet; skipping"
-            exit 0
-          fi
-          # Helm 4 requires --verify=false to install unsigned plugins.
-          helm plugin install https://github.com/helm-unittest/helm-unittest --verify=false
-          helm unittest charts/idea-board
+  verify:
+    if: github.event_name == 'pull_request'
+    uses: ./.github/workflows/verify.yml
 
   # ---------------------------------------------------------------------------
   # AI explain: run `terraform plan` (read-only) and have Claude summarise it in
